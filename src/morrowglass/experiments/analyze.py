@@ -1,7 +1,7 @@
 """Turn saved run records into verdicts, comparison tables and plots.
 
 Nothing here invents numbers: every value is read from ``reports/runs/<id>/*.json``.
-If a run is missing, the experiment's verdict is ``pending`` and says which runs are absent.
+If a run is missing or was stopped early (cancelled, out of time), the verdict is ``pending`` and says which.
 """
 
 from __future__ import annotations
@@ -14,6 +14,7 @@ from typing import Any
 from morrowglass.experiments.registry import ALL, Experiment, build
 from morrowglass.experiments.runner import (
     CHECKPOINT_ROOT,
+    FINISHED,
     REPORTS,
     SMOKE_DIR,
     experiments_dir_for,
@@ -35,6 +36,12 @@ def load_run(runs_dir: Path, run_id: str) -> dict[str, Any] | None:
     if (d / "test_eval.json").exists():
         rec["test_eval"] = read_json(d / "test_eval.json")
     return rec
+
+
+def load_finished(runs_dir: Path, run_id: str) -> dict[str, Any] | None:
+    """The record, if the run got as far as its config says; a cancelled run is no evidence for a verdict."""
+    rec = load_run(runs_dir, run_id)
+    return rec if rec and rec["summary"]["status"] in FINISHED else None
 
 
 def _val(rec: dict[str, Any]) -> dict[str, Any]:
@@ -113,7 +120,7 @@ def analyze_seeds(name: str) -> dict[str, Any]:
     runs_dir = runs_dir_for("standard")
     arm_ids = [a.run_id for a in parent.arms if a.seed == 0 or name == "digitsum-scratchpad-seeds"] + \
         [a.run_id for a in exp.arms]
-    recs = {rid: load_run(runs_dir, rid) for rid in arm_ids}
+    recs = {rid: load_finished(runs_dir, rid) for rid in arm_ids}
     out_dir = experiments_dir_for("standard") / name
     result: dict[str, Any] = {
         "experiment": name, "title": exp.title, "track": exp.track, "profile": "standard",
@@ -121,7 +128,7 @@ def analyze_seeds(name: str) -> dict[str, Any]:
         "new_arms": [a.run_id for a in exp.arms], "missing_runs": [k for k, v in recs.items() if v is None],
         "analyzed": now_iso(), "analysis_git": git_provenance()["commit"], "plots": [], "observations": {}}
     obs: dict[str, Any] = result["observations"]
-    verdict, detail = "pending", f"{len(result['missing_runs'])} run(s) not executed yet"
+    verdict, detail = "pending", f"{len(result['missing_runs'])} run(s) not executed or not finished yet"
     if not result["missing_runs"]:
         ok = {k: v for k, v in recs.items() if v is not None}
         result["table"] = [_arm_row(r) for r in ok.values()]
@@ -206,7 +213,7 @@ def analyze(name: str, profile: str = "standard") -> dict[str, Any]:
     # Extended-profile analyses are separate findings ("<name>-extended") so they never overwrite the standard ones.
     exp_id = f"{name}-extended" if profile == "extended" else name
     out_dir = experiments_dir_for(profile) / exp_id
-    recs = {a.run_id: load_run(runs_dir, a.run_id) for a in exp.arms}
+    recs = {a.run_id: load_finished(runs_dir, a.run_id) for a in exp.arms}
     missing = [rid for rid, r in recs.items() if r is None]
     result: dict[str, Any] = {
         "experiment": exp_id, "title": exp.title + (" (extended profile)" if profile == "extended" else ""),
@@ -217,7 +224,7 @@ def analyze(name: str, profile: str = "standard") -> dict[str, Any]:
     }
     if missing:
         result["verdict"] = "pending"
-        result["verdict_detail"] = f"{len(missing)} run(s) not executed yet"
+        result["verdict_detail"] = f"{len(missing)} run(s) not executed or not finished yet"
         write_json(out_dir / "result.json", result)
         return result
     ok = {k: v for k, v in recs.items() if v is not None}

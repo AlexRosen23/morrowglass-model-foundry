@@ -10,7 +10,7 @@ uv run morrowglass sanity        # one-batch overfit check; must pass before any
 uv run morrowglass baselines     # uniform / unigram / Kneser-Ney on validation
 uv run morrowglass estimate capacity          # measured time, peak memory and disk before running
 uv run morrowglass run scratch --profile standard
-./scripts/run_standard.sh        # every standard experiment (~45-60 min on an M5 Pro; idempotent)
+./scripts/run_standard.sh        # the 8 core standard experiments (~45-60 min on an M5 Pro; idempotent)
 uv run morrowglass analyze all   # verdicts + plots from saved records
 uv run morrowglass final-test --runs <id,...> --reason "<why now>"   # opens the locked test split
 uv run morrowglass report        # docs/RESULTS.md, docs/EXPERIMENT_REPORT.md, HTML report, resume_evidence/metrics.json

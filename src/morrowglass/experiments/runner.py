@@ -52,6 +52,9 @@ def experiments_dir_for(profile: str) -> Path:
 # ------------------------------------------------------------------ sanity check
 
 
+FINISHED = ("completed", "early_stopped", "diverged")  # not "cancelled" or "time_budget": those are partial runs
+
+
 def overfit_sanity(steps: int = 200, device: str = "cpu", seed: int = 0) -> dict[str, Any]:
     """Memorise one fixed batch. A correct model + optimizer must drive the loss near zero."""
     set_seed(seed)
@@ -191,7 +194,7 @@ def run_experiment(name: str, profile: str = "standard", approved: bool = False,
         done = runs_dir / arm.run_id / "summary.json"
         if done.exists() and not force:
             s = read_json(done)
-            if s.get("status") in ("completed", "early_stopped", "diverged"):
+            if s.get("status") in FINISHED:
                 if not quiet:
                     print(f"skip {arm.run_id}: already {s['status']}")
                 summaries.append(s)
@@ -327,15 +330,27 @@ def _last_position_bpb(cfg: TrainConfig, ckpt: Path, n_positions: int, seed: int
 
 def final_test(run_ids: list[str], reason: str, runs_dir: Path = RUNS_DIR, ckpt_root: Path = CHECKPOINT_ROOT,
                device: str = "cpu", include_baseline: bool = True) -> dict[str, Any]:
-    """Evaluate chosen runs on the locked test split. Every access is appended to the test log."""
+    """Evaluate chosen runs on the locked test split. Every access is appended to the test log before it happens."""
     if not reason.strip():
         raise ValueError("a reason is required to open the test set")
     results: dict[str, Any] = {}
     dev = resolve_device(device)
-    for rid in run_ids:
+    chosen = []
+    for rid in run_ids:  # a mistyped id or a missing checkpoint must fail before the split is opened
+        if (ckpt_root / rid / "REPRODUCED.json").exists():
+            raise ValueError(f"{rid}: the local weights were re-trained by `morrowglass reproduce`; their test score "
+                             "would replace the original run's record")
+        cfg = TrainConfig.from_dict(read_json(runs_dir / rid / "config.json")["train"])
+        chosen.append((rid, cfg, load_model_from_checkpoint(ckpt_root / rid / "best.pt")[0]))
+    bl_path = REPORTS / "baselines-shakespeare.json"
+    with_baseline = include_baseline and bl_path.exists()
+    entry = {"time": now_iso(), "runs": run_ids, "baseline": with_baseline, "reason": reason,
+             "git": git_provenance()["commit"], "hardware": hardware_report()["chip"]}
+    TEST_LOG.parent.mkdir(parents=True, exist_ok=True)
+    with open(TEST_LOG, "a", encoding="utf-8") as f:
+        f.write(json.dumps(entry) + "\n")
+    for rid, cfg, model in chosen:
         rd = runs_dir / rid
-        cfg = TrainConfig.from_dict(read_json(rd / "config.json")["train"])
-        model, _ = load_model_from_checkpoint(ckpt_root / rid / "best.pt")
         model.to(dev)
         task = build_task(cfg)
         r = task.test_eval(model, dev)
@@ -343,20 +358,12 @@ def final_test(run_ids: list[str], reason: str, runs_dir: Path = RUNS_DIR, ckpt_
                                            "checkpoint": "best (selected on validation)", "results": r})
         results[rid] = r
     baseline: dict[str, Any] | None = None
-    if include_baseline:
-        bl_path = REPORTS / "baselines-shakespeare.json"
-        if bl_path.exists():
-            bl = read_json(bl_path)
-            best = bl["best"]
-            tok = get_tokenizer(best["tokenizer"], "shakespeare")
-            tr, te = encode_split("shakespeare", "train", tok), encode_split("shakespeare", "test", tok)
-            kn = KneserNey(best["order"], tok.vocab_size, 1 if best["tokenizer"] == "byte" else 2).fit(tr.ids)
-            baseline = {"model": best, "test": kn.evaluate(te.ids, te.byte_len)}
-            write_json(REPORTS / "baselines-shakespeare-test.json",
-                       {"reason": reason, "evaluated": now_iso(), **baseline})
-    entry = {"time": now_iso(), "runs": run_ids, "baseline": baseline is not None, "reason": reason,
-             "git": git_provenance()["commit"], "hardware": hardware_report()["chip"]}
-    TEST_LOG.parent.mkdir(parents=True, exist_ok=True)
-    with open(TEST_LOG, "a", encoding="utf-8") as f:
-        f.write(json.dumps(entry) + "\n")
+    if with_baseline:
+        best = read_json(bl_path)["best"]
+        tok = get_tokenizer(best["tokenizer"], "shakespeare")
+        tr, te = encode_split("shakespeare", "train", tok), encode_split("shakespeare", "test", tok)
+        kn = KneserNey(best["order"], tok.vocab_size, 1 if best["tokenizer"] == "byte" else 2).fit(tr.ids)
+        baseline = {"model": best, "test": kn.evaluate(te.ids, te.byte_len)}
+        write_json(REPORTS / "baselines-shakespeare-test.json",
+                   {"reason": reason, "evaluated": now_iso(), **baseline})
     return {"runs": results, "baseline": baseline, "log_entry": entry}

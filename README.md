@@ -19,7 +19,7 @@ It includes:
 Every number it reports, in the docs and in the browser workbench, is read from a saved record that names its commit, seed, data hash and hardware. You can:
 
 - reproduce the experiments from the command line;
-- browse the 32 recorded runs and 12 experiment verdicts in the workbench;
+- browse the 40 recorded runs and 14 experiment verdicts in the workbench;
 - sample from a checkpoint next to an n-gram baseline;
 - inspect attention heads;
 - watch the model being broken on purpose and then fixed;
@@ -189,7 +189,7 @@ The research runs take about 45-60 minutes on Apple silicon, and the commands ar
 ```bash
 make data                                  # downloads Gutenberg #100 once (5.6 MB), builds splits + manifest
 uv run morrowglass estimate capacity       # prints time / memory / disk before you commit to a run
-make standard                              # every standard-profile experiment
+make standard                              # the 8 core standard-profile experiments
 make report                                # verdicts, plots, docs/RESULTS.md, HTML report, resume_evidence/metrics.json
 ```
 

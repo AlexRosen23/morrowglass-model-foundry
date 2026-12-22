@@ -33,6 +33,14 @@ def rel(p: Path) -> str:
     return str(p.relative_to(REPO_ROOT)) if p.is_relative_to(REPO_ROOT) else str(p)
 
 
+def _exists(p: Path) -> bool:
+    """False, not an error, for a name longer than the file system allows."""
+    try:
+        return p.exists()
+    except OSError:
+        return False
+
+
 def _jsonl(path: Path) -> list[dict[str, Any]]:
     if not path.exists():
         return []
@@ -55,7 +63,7 @@ class Store:
         if "/" in run_id or ".." in run_id:
             raise KeyError(run_id)
         for kind, (rdir, cdir) in self.sources.items():
-            if (rdir / run_id / "summary.json").exists():
+            if _exists(rdir / run_id / "summary.json"):
                 return kind, rdir / run_id, cdir / run_id
         raise KeyError(run_id)
 
@@ -138,13 +146,13 @@ class Store:
 
     def experiment(self, name: str) -> dict[str, Any]:
         p = self.experiments_dir / name / "result.json"
-        if "/" in name or not p.exists():
+        if "/" in name or not _exists(p):
             raise KeyError(name)
         return read_json(p)
 
     def plot_path(self, name: str, plot: str) -> Path:
         p = self.experiments_dir / name / plot
-        if "/" in name or "/" in plot or not p.exists() or p.suffix != ".png":
+        if "/" in name or "/" in plot or not _exists(p) or p.suffix != ".png":
             raise KeyError(plot)
         return p
 
@@ -223,5 +231,5 @@ class Store:
     def baseline_generate(self, dataset: str, tokenizer: str, prompt: str, max_new: int, seed: int,
                           temperature: float) -> dict[str, Any]:
         kn, tok, order = self.baseline_model(dataset, tokenizer)
-        ids = kn.sample(tok.encode(prompt), max_new, np.random.default_rng(seed), temperature)
+        ids = kn.sample(tok.encode(prompt), max_new, np.random.default_rng(seed % 2**64), temperature)
         return {"model": f"kneser-ney-{order} ({tokenizer})", "text": tok.decode(ids), "order": order}

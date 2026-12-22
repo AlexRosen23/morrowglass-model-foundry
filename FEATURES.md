@@ -81,7 +81,7 @@ Morrowglass is a small language-model laboratory that runs on a laptop. It has a
 | `make test` / `make test-fast` | Full pytest suite (writes `reports/test_summary.json`) / model, data and metric tests only |
 | `make lint` / `make typecheck` / `make web-check` | ruff / mypy / TypeScript typecheck plus production build |
 | `make ci` | Everything the GitHub Actions workflow runs |
-| `make standard` | Every standard-profile experiment (about 45 to 60 minutes on Apple silicon, idempotent) |
+| `make standard` | The 8 core standard-profile experiments (about 45 to 60 minutes on Apple silicon, idempotent); the 4 follow-ups are listed in `scripts/run_standard.sh` |
 | `make analyze` / `make report` | Verdicts and plots from saved runs / `docs/RESULTS.md`, HTML report, `resume_evidence/metrics.json` |
 | `make serve-openai` | API plus `/v1` with the flagship as the default model (needs its local checkpoint) |
 | `make bench-kv`, `make quant-int8` | The registered KV-cache and int8 studies |

@@ -34,6 +34,7 @@ export default function App() {
   const [layer, setLayer] = useState(0);
   const [help, setHelp] = useState(false);
   const [showSmoke, setShowSmoke] = useState(false);
+  const [job, setJob] = useState<any>(null);
   const [theme, cycleTheme] = useTheme();
 
   const load = useCallback(() => {
@@ -48,7 +49,8 @@ export default function App() {
   }, []);
   useEffect(load, [load]);
 
-  const visible = useMemo(() => runs.filter((r) => (showSmoke || r.provenance === "measured") && (!filter || r.experiment === filter)), [runs, filter, showSmoke]);
+  const listed = useMemo(() => runs.filter((r) => showSmoke || r.provenance === "measured"), [runs, showSmoke]);
+  const visible = useMemo(() => listed.filter((r) => !filter || r.experiment === filter), [listed, filter]);
   const ids = useMemo(() => {
     const base = overlay.length ? overlay : selected ? [selected] : [];
     return base.filter((id) => runs.some((r) => r.run_id === id));
@@ -120,19 +122,19 @@ export default function App() {
           </div>
           <div className="tabbody">
             <TabBoundary key={tab} tab={tab}>
-            {tab === "Evidence" && <EvidencePanel ids={ids} baseline={baseline} />}
+            {tab === "Evidence" && <EvidencePanel ids={ids} runs={runs} baseline={baseline} />}
             {tab === "Findings" && <FindingsPanel experiments={experiments} dataset={dataset} onShowRuns={showRuns} />}
             {tab === "Break the Model" && <BreakPanel experiments={experiments} onShowRuns={showRuns} />}
             {tab === "Generate" && <GeneratePanel runs={runs} initial={selected} />}
             {tab === "Attention" && <AttentionPanel runs={runs} initial={selected} layer={layer} setLayer={setLayer} />}
             {tab === "Serving" && <ServingPanel runs={runs} initial={selected} />}
-            {tab === "Jobs" && <JobPanel onDone={load} />}
+            {tab === "Jobs" && <JobPanel job={job} setJob={setJob} onDone={load} />}
             </TabBoundary>
           </div>
         </section>
         <aside className={`panel right ${pane === "ledger" ? "show" : ""}`} aria-label="experiment ledger">
           <h2>Experiment ledger</h2>
-          <LedgerPanel runs={visible} cursor={cursor} selected={selected} overlay={overlay} onPick={(id) => { setSelected(id); setCursor(visible.findIndex((r) => r.run_id === id)); }}
+          <LedgerPanel runs={visible} all={listed} cursor={cursor} selected={selected} overlay={overlay} onPick={(id) => { setSelected(id); setCursor(visible.findIndex((r) => r.run_id === id)); }}
             onToggle={toggle} filter={filter} setFilter={setFilter} testLog={testLog} />
         </aside>
       </main>

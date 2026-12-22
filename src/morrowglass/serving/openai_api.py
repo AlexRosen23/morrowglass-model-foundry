@@ -21,16 +21,17 @@ from __future__ import annotations
 import json
 import time
 import uuid
-from collections.abc import Callable, Iterator
+from collections.abc import AsyncIterator, Callable, Iterator
 from typing import Any, Literal
 
+import anyio
 import torch
 from fastapi import APIRouter
 from fastapi.responses import JSONResponse, StreamingResponse
 from jinja2.sandbox import ImmutableSandboxedEnvironment
 from pydantic import BaseModel, Field
 
-from morrowglass.inference.generate import MAX_NEW_TOKENS, _filtered_probs
+from morrowglass.inference.generate import MAX_NEW_TOKENS, MAX_SEED, MIN_SEED, _filtered_probs
 from morrowglass.serving.backends import Backend
 
 MAX_PROMPT_CHARS = 20_000
@@ -74,7 +75,7 @@ class _Sampling(BaseModel):
     n: int = Field(default=1, ge=1, le=1)
     stream: bool = False
     stop: str | list[str] | None = None
-    seed: int | None = None
+    seed: int | None = Field(default=None, ge=MIN_SEED, le=MAX_SEED)
     presence_penalty: float = 0.0
     frequency_penalty: float = 0.0
 
@@ -294,6 +295,7 @@ def _stream_events(backend: Backend, ids: list[int], req: _Sampling, stops: list
                 if cut > emitted:
                     yield chunk(text[emitted:cut], None)
                 emitted = cut
+                g.finish = "stop"  # leaving the loop here means tokens() never gets to set it
                 break
             safe = min(len(text) - hold, len(text.rstrip("�")))
             if safe > emitted:
@@ -305,6 +307,17 @@ def _stream_events(backend: Backend, ids: list[int], req: _Sampling, stops: list
             yield chunk(text[emitted:], None)
     yield chunk(None, g.finish)
     yield "data: [DONE]\n\n"
+
+
+async def _in_own_thread(events: Iterator[str]) -> AsyncIterator[str]:
+    """Run a stream outside the server's shared thread pool. It holds the model's lock between chunks, so if it
+    needed a shared thread for each chunk, requests waiting for that lock could take them all and hang the server."""
+    limiter = anyio.CapacityLimiter(1)
+    try:
+        while (event := await anyio.to_thread.run_sync(next, events, None, limiter=limiter)) is not None:
+            yield event
+    finally:
+        events.close()  # type: ignore[attr-defined]  # client gone: release the lock now, not at garbage collection
 
 
 # ------------------------------------------------------------------------------------------------ router
@@ -334,9 +347,9 @@ def build_openai_router(resolve: Callable[[str | None], Backend],
                     raise APIError(400, "stream supports one prompt without echo/logprobs", "stream")
                 ids = _prompt_ids(backend, prompts[0])
                 max_tokens = 16 if req.max_tokens is None else req.max_tokens
-                return StreamingResponse(_stream_events(backend, ids, req, _stops(req.stop), max_tokens,
-                                                        {**env, "object": "text_completion"}, chat=False),
-                                         media_type="text/event-stream")
+                events = _stream_events(backend, ids, req, _stops(req.stop), max_tokens,
+                                        {**env, "object": "text_completion"}, chat=False)
+                return StreamingResponse(_in_own_thread(events), media_type="text/event-stream")
             choices = [complete_one(backend, p, req, i) for i, p in enumerate(prompts)]
         except APIError as e:
             return e.response()
@@ -357,9 +370,9 @@ def build_openai_router(resolve: Callable[[str | None], Backend],
             ids = _prompt_ids(backend, prompt)
             env = _envelope("chat.completion", backend.model_id, backend)
             if req.stream:
-                return StreamingResponse(_stream_events(backend, ids, req, stops, max_tokens,
-                                                        {**env, "object": "chat.completion.chunk"}, chat=True),
-                                         media_type="text/event-stream")
+                events = _stream_events(backend, ids, req, stops, max_tokens,
+                                        {**env, "object": "chat.completion.chunk"}, chat=True)
+                return StreamingResponse(_in_own_thread(events), media_type="text/event-stream")
             creq = CompletionRequest(**{**req.model_dump(exclude={"messages", "stream", "stop", "max_tokens"}),
                                         "prompt": prompt, "max_tokens": max_tokens, "stop": stops})
             c = complete_one(backend, prompt, creq, 0)

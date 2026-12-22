@@ -28,8 +28,23 @@ GUARD_TESTS = [
     "tests/test_trainer.py::test_checkpoint_roundtrip_identical_logits",
     "tests/test_trainer.py::test_corrupted_checkpoint_is_rejected",
     "tests/test_inference.py::test_generation_deterministic_under_seed",
-    "tests/test_contracts.py::test_export_matches_schema",
+    "tests/test_api.py::test_export_matches_schema",
 ]
+
+
+RETRAINED_NOTE = ("These weights were re-trained by `morrowglass reproduce` from the committed config; they are not the "
+                  "original run's checkpoint. The validation score is their own; they were not scored on the test split.")
+
+
+def reproduced_marker(ckpt_dir: Path) -> dict[str, Any] | None:
+    """What `morrowglass reproduce` leaves beside weights it installed; None for a run's original checkpoint."""
+    p = ckpt_dir / "REPRODUCED.json"
+    return dict(read_json(p)) if p.exists() else None
+
+
+def reproduced_val(marker: dict[str, Any]) -> dict[str, Any]:
+    v = marker.get("val_bpb") or {}
+    return {"bits_per_byte": v.get("reproduced"), "bits_per_byte_ci95": v.get("reproduced_ci95")}
 
 
 def export_artifact(run_id: str, out_root: Path = EXPORT_ROOT, runs_dir: Path = RUNS_DIR,
@@ -49,6 +64,9 @@ def export_artifact(run_id: str, out_root: Path = EXPORT_ROOT, runs_dir: Path = 
         write_verified(tok_file, src.read_bytes())
     val = summary["final"].get("val", {})
     test = read_json(rd / "test_eval.json") if (rd / "test_eval.json").exists() else None
+    marker = reproduced_marker(ckpt_root / run_id)
+    if marker:  # the committed scores belong to the original weights, not to these
+        val, test = reproduced_val(marker), None
     manifest = {
         "schema": "morrowglass.model_artifact",
         "schema_version": "1.0.0",
@@ -56,7 +74,8 @@ def export_artifact(run_id: str, out_root: Path = EXPORT_ROOT, runs_dir: Path = 
         "model_version": f"{run_id}",
         "created": now_iso(),
         "producer": {"project": "morrowglass-model-foundry", "git_commit": meta["git"]["commit"],
-                     "git_dirty": meta["git"]["dirty"], "run_id": run_id},
+                     "git_dirty": meta["git"]["dirty"], "run_id": run_id,
+                     "checkpoint_origin": "reproduced" if marker else "original"},
         "artifact": {"path": "model.pt", "format": "pytorch-state-dict", "sha256": sha,
                      "bytes": (out_dir / "model.pt").stat().st_size,
                      "load": "torch.load(path, weights_only=True) -> MorrowglassLM(ModelConfig(**architecture.config))"},
@@ -88,7 +107,8 @@ def export_artifact(run_id: str, out_root: Path = EXPORT_ROOT, runs_dir: Path = 
                     "built_on": platform.platform()},
         "limitations": ["Tiny model (~2M params) trained on ~4.5 MB of Shakespeare; not a general assistant.",
                         "Outputs are pastiche text with frequent nonsense; probabilities are not calibrated confidence.",
-                        "No safety tuning; do not deploy for user-facing generation."],
+                        "No safety tuning; do not deploy for user-facing generation.",
+                        *([RETRAINED_NOTE] if marker else [])],
     }
     write_json(out_dir / "model_artifact.json", manifest)
     mpath = out_dir / "model_artifact.json"

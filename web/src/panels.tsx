@@ -48,6 +48,9 @@ function useCheckpoint(runs: RunRow[], initial: string | null): [RunRow[], strin
   useEffect(() => {
     if (!lmRuns.some((r) => r.run_id === runId)) setRunId(pick());
   }, [lmRuns]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { // a new selection in the ledger wins over what this panel showed
+    if (initial && lmRuns.some((r) => r.run_id === initial)) setRunId(initial);
+  }, [initial]); // eslint-disable-line react-hooks/exhaustive-deps
   return [lmRuns, runId, setRunId];
 }
 
@@ -73,8 +76,10 @@ export function BlueprintPanel({ runId, onHead }: { runId: string | null; onHead
   const [err, setErr] = useState<string | null>(null);
   useEffect(() => {
     if (!runId) return;
-    setErr(null);
-    api.blueprint(runId).then(setBp).catch((e) => setErr(String(e.message)));
+    let live = true; // a slower reply for the run selected before must not land under this one
+    setErr(null); setBp(null);
+    api.blueprint(runId).then((b) => { if (live) setBp(b); }).catch((e) => { if (live) setErr(String(e.message)); });
+    return () => { live = false; };
   }, [runId]);
   if (!runId) return <div className="empty">Select a run in the ledger.</div>;
   if (err) return <div className="error">{err}</div>;
@@ -120,17 +125,17 @@ export function BlueprintPanel({ runId, onHead }: { runId: string | null; onHead
 
 // ------------------------------------------------------------------ ledger (right)
 
-export function LedgerPanel({ runs, cursor, selected, overlay, onPick, onToggle, filter, setFilter, testLog }: {
-  runs: RunRow[]; cursor: number; selected: string | null; overlay: string[]; onPick: (id: string) => void;
+export function LedgerPanel({ runs, all, cursor, selected, overlay, onPick, onToggle, filter, setFilter, testLog }: {
+  runs: RunRow[]; all: RunRow[]; cursor: number; selected: string | null; overlay: string[]; onPick: (id: string) => void;
   onToggle: (id: string) => void; filter: string; setFilter: (f: string) => void; testLog: any[];
 }) {
-  const experiments = useMemo(() => Array.from(new Set(runs.map((r) => r.experiment))).sort(), [runs]);
+  const experiments = useMemo(() => Array.from(new Set(all.map((r) => r.experiment))).sort(), [all]);
   return (
     <div className="ledger">
       <div className="ledger-filter">
         <label htmlFor="flt">experiment</label>
         <select id="flt" value={filter} onChange={(e) => setFilter(e.target.value)}>
-          <option value="">all ({runs.length})</option>
+          <option value="">all ({all.length})</option>
           {experiments.map((e) => <option key={e} value={e}>{e}</option>)}
         </select>
       </div>
@@ -184,25 +189,29 @@ const METRICS: { key: string; label: string; kind: "eval" | "train"; x: "tokens"
   { key: "mem_mb", label: "memory (MB)", kind: "train", x: "step" },
 ];
 
-export function EvidencePanel({ ids, baseline }: { ids: string[]; baseline: any }) {
+export function EvidencePanel({ ids, runs, baseline }: { ids: string[]; runs: RunRow[]; baseline: any }) {
   const [metric, setMetric] = useState(METRICS[0].key);
   const [data, setData] = useState<Record<string, MetricRec[]>>({});
   const [diff, setDiff] = useState<Record<string, any[]> | null>(null);
   const [detail, setDetail] = useState<RunDetail | null>(null);
   useEffect(() => {
+    let live = true; // replies for an earlier selection are dropped (metrics are stored per run, so those may stay)
     ids.forEach((id) => {
       if (!data[id]) api.metrics(id).then((m) => setData((d) => ({ ...d, [id]: m.metrics }))).catch(() => undefined);
     });
-    if (ids.length > 1) api.compare(ids).then((c) => setDiff(c.config_diff)).catch(() => setDiff(null));
-    else setDiff(null);
-    if (ids[0]) api.run(ids[0]).then(setDetail).catch(() => setDetail(null));
+    setDiff(null); setDetail(null);
+    if (ids.length > 1) api.compare(ids).then((c) => { if (live) setDiff(c.config_diff); }).catch(() => undefined);
+    if (ids[0]) api.run(ids[0]).then((d) => { if (live) setDetail(d); }).catch(() => undefined);
+    return () => { live = false; };
   }, [ids.join("|")]); // eslint-disable-line react-hooks/exhaustive-deps
   const m = METRICS.find((x) => x.key === metric)!;
   const series: Series[] = ids.map((id, i) => {
     const recs = (data[id] ?? []).filter((r) => r.kind === m.kind && typeof r[m.key] === "number");
     return { id, label: id, x: recs.map((r) => Number(r[m.x] ?? r.step)), y: recs.map((r) => Number(r[m.key])), color: PALETTE[i % PALETTE.length] };
   });
-  const hl = baseline && metric.endsWith("bits_per_byte")
+  const shown = ids.map((id) => runs.find((r) => r.run_id === id));
+  // The n-gram was scored on one dataset's validation split; on another chart or dataset the line means nothing.
+  const hl = baseline && metric === "val_bits_per_byte" && shown.every((r) => r?.dataset === baseline.dataset)
     ? [{ y: baseline.best_val_bpb, label: `best n-gram val (${baseline.best.model}, ${baseline.best.tokenizer})`, color: "var(--warn)" }] : [];
   const val = detail?.summary?.final?.val;
   return (
@@ -217,7 +226,7 @@ export function EvidencePanel({ ids, baseline }: { ids: string[]; baseline: any 
       <LineChart series={series} xLabel={m.x === "tokens" ? "training tokens" : "optimizer step"} yLabel={m.label} hlines={hl}
         logY={metric === "lr"} />
       <Legend series={series} />
-      <Source path={ids.map((id) => `reports/runs/${id}/metrics.jsonl`).join(" · ") || "—"} />
+      <Source path={ids.map((id, i) => `reports/${shown[i]?.provenance === "smoke" ? "smoke/" : ""}runs/${id}/metrics.jsonl`).join(" · ") || "—"} />
       {diff && (
         <section className="card">
           <h3>Exact configuration differences</h3>
@@ -409,7 +418,7 @@ export function AttentionPanel({ runs, initial, layer, setLayer }: { runs: RunRo
           </div>
           {matrix && <Heatmap matrix={matrix} labels={res.tokens} />}
           <p className="caveat">{res.caveat}</p>
-          <Source path={`live forward pass of artifacts/checkpoints/${(res as AttentionResult & { run_id?: string }).run_id ?? runId}/best.pt`} />
+          <Source path={`live forward pass of ${runs.find((r) => r.run_id === (res.run_id ?? runId))?.provenance === "smoke" ? "reports/smoke" : "artifacts"}/checkpoints/${res.run_id ?? runId}/best.pt`} />
         </>
       )}
     </div>
@@ -527,8 +536,8 @@ const WHAT_CHANGED: Record<string, string> = {
   "digitsum-scratchpad-seeds": "Three more seeds per arm, same recipe; transfer counted only when it beats the plain twin by more than 3 standard errors.",
 };
 
-export function JobPanel({ onDone }: { onDone: () => void }) {
-  const [job, setJob] = useState<any>(null);
+/** `job` lives in App: this panel is unmounted when another tab opens, and the job keeps running. */
+export function JobPanel({ job, setJob, onDone }: { job: any; setJob: (j: any) => void; onDone: () => void }) {
   const [err, setErr] = useState<string | null>(null);
   useEffect(() => {
     if (!job || job.status !== "running") return;
@@ -544,7 +553,7 @@ export function JobPanel({ onDone }: { onDone: () => void }) {
       <p className="dim small">Trains a 1-layer model for 40 steps on the offline sample in a subprocess (CPU, ≤180 s, one at a time, cancellable). Standard experiments run only from the CLI.</p>
       <div className="formrow">
         <button className="primary" disabled={job?.status === "running"} onClick={() => { setErr(null); api.startJob().then(setJob).catch((e) => setErr(String(e.message))); }}>Start smoke job</button>
-        <button disabled={job?.status !== "running"} onClick={() => api.cancelJob(job.id).then(setJob)}>Cancel</button>
+        <button disabled={job?.status !== "running"} onClick={() => { setErr(null); api.cancelJob(job.id).then((v) => { setJob(v); onDone(); }).catch((e) => setErr(String(e.message))); }}>Cancel</button>
         {job && <span className="mono">{job.status} · {job.elapsed_s}s · {job.metrics.length} records</span>}
         {job?.status === "running" && job.metrics.length === 0 && <span className="dim small">starting: Python start-up, then the 200-step overfit sanity check that gates every run (tens of seconds on a busy machine)</span>}
       </div>

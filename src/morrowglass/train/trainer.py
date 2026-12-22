@@ -198,6 +198,24 @@ class Trainer:
         with open(self.run_dir / "metrics.jsonl", "a", encoding="utf-8") as f:
             f.write(json.dumps(rec) + "\n")
 
+    def _rewind_metrics(self) -> None:
+        """Drop records written after the restored checkpoint: those steps are about to run again."""
+        path = self.run_dir / "metrics.jsonl"
+        if not path.exists():
+            return
+        kept = []
+        for line in path.read_text(encoding="utf-8").splitlines():
+            try:
+                rec = json.loads(line)
+            except json.JSONDecodeError:
+                continue  # cut off by the crash
+            # a non-finite record carries the last finished step, not the one that failed
+            if rec["step"] < self.step or (rec["step"] == self.step and rec["kind"] != "nonfinite"):
+                kept.append(line + "\n")
+        tmp = path.with_suffix(".tmp")
+        tmp.write_text("".join(kept), encoding="utf-8")
+        tmp.replace(path)
+
     def _say(self, msg: str) -> None:
         if not self.quiet:
             print(f"[{self.cfg.run_id}] {msg}", file=sys.stderr, flush=True)
@@ -245,6 +263,7 @@ class Trainer:
             (self.run_dir / "metrics.jsonl").unlink(missing_ok=True)
         else:
             self.restore(resume)
+            self._rewind_metrics()
             self._say(f"resumed from step {self.step}")
         block = self.model.cfg.block_size
         tokens_per_step = cfg.batch_size * cfg.grad_accum * block
@@ -271,7 +290,7 @@ class Trainer:
         failure: dict[str, Any] | None = None
         t0 = time.time()
         t_last = t0
-        tok_last = self.tokens_seen
+        tok_last = tok_start = self.tokens_seen
         self.model.train()
         checkpoints: dict[str, Any] = {}
         while self.step < cfg.max_steps:
@@ -351,7 +370,7 @@ class Trainer:
         # Final, full held-out evaluation uses the best-on-validation checkpoint (test is touched once).
         final: dict[str, Any] = {}
         best_path = self.ckpt_dir / "best.pt"
-        if "best" not in checkpoints and best_path.exists():  # best saved before a resume
+        if resume is not None and "best" not in checkpoints and best_path.exists():  # best saved before the resume
             checkpoints["best"] = json.loads(best_path.with_suffix(".sha256.json").read_text())
         if "best" in checkpoints:
             best_state = load_checkpoint(self.ckpt_dir / "best.pt")
@@ -368,7 +387,7 @@ class Trainer:
             "skipped_steps": self.skipped_steps,
             "tokens_seen": self.tokens_seen,
             "wall_time_s": round(wall, 1),
-            "mean_tokens_per_s": round(self.tokens_seen / max(wall, 1e-9), 1),
+            "mean_tokens_per_s": round((self.tokens_seen - tok_start) / max(wall, 1e-9), 1),
             "best_step": self.best_step,
             "best_" + self.task.primary_metric: self.best_metric if math.isfinite(self.best_metric) else None,
             "final_eval_on": "best checkpoint" if final else None,

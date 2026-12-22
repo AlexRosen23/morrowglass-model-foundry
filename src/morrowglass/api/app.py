@@ -23,16 +23,18 @@ from pathlib import Path
 from typing import Any
 
 import torch
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.encoders import jsonable_encoder
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, PlainTextResponse, StreamingResponse
+from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
 from morrowglass.api.contract import build_router
 from morrowglass.api.store import Store
 from morrowglass.data.corpus import dataset_dir
 from morrowglass.hardware import hardware_report
-from morrowglass.inference.generate import attention_maps, generate
+from morrowglass.inference.generate import MAX_SEED, MIN_SEED, attention_maps, generate
 from morrowglass.model.transformer import ModelConfig, blueprint, compute_budget
 from morrowglass.repro import REPO_ROOT
 from morrowglass.serving.backends import HF_ALLOWED, Backend, HFBackend, MorrowglassBackend
@@ -128,6 +130,20 @@ def list_models() -> list[dict[str, Any]]:
 app.include_router(build_openai_router(resolve_backend, list_models))
 app.add_middleware(CORSMiddleware, allow_origins=["http://localhost:5101", "http://127.0.0.1:5101"],
                    allow_methods=["GET", "POST", "DELETE"], allow_headers=["*"])
+
+
+@app.exception_handler(RequestValidationError)
+def invalid_request(request: Request, exc: RequestValidationError) -> JSONResponse:
+    """Same 422 everywhere; the OpenAI-compatible endpoints answer in OpenAI's error shape."""
+    errors = exc.errors()
+    if request.url.path.startswith("/v1/") or request.url.path in ("/tokenize", "/detokenize", "/tokenizer_info"):
+        loc = [str(x) for x in errors[0]["loc"]]
+        param = loc[1] if len(loc) > 1 else None
+        return APIError(422, f"{param or 'request body'}: {errors[0]['msg']}", param).response()
+    try:
+        return JSONResponse({"detail": jsonable_encoder(errors)}, status_code=422)
+    except ValueError:  # the rejected input is echoed back, and NaN has no JSON form
+        return JSONResponse({"detail": [{k: e[k] for k in ("type", "loc", "msg")} for e in errors]}, status_code=422)
 
 
 def _404(e: Exception) -> HTTPException:
@@ -298,7 +314,7 @@ class GenerateRequest(BaseModel):
     max_new_tokens: int = Field(default=160, ge=1, le=400)
     temperature: float = Field(default=0.8, ge=0.0, le=2.0)
     top_k: int | None = Field(default=40, ge=1, le=1024)
-    seed: int = 0
+    seed: int = Field(default=0, ge=MIN_SEED, le=MAX_SEED)
     with_baseline: bool = False
 
 

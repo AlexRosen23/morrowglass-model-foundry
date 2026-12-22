@@ -53,7 +53,7 @@ web: ## Vite dev server on 127.0.0.1:$(WEB_PORT) (proxies /api)
 demo: ## Build the UI and serve API + UI (http://127.0.0.1:5101)
 	./scripts/demo.sh
 
-standard: ## Every standard experiment (~45-60 min on Apple silicon; idempotent)
+standard: ## The 8 core standard experiments (~45-60 min on Apple silicon; idempotent)
 	./scripts/run_standard.sh
 
 analyze: ## Verdicts + plots from saved runs

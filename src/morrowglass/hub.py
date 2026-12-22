@@ -22,6 +22,7 @@ from typing import Any
 import torch
 from huggingface_hub import PyTorchModelHubMixin
 
+from morrowglass.contracts import RETRAINED_NOTE, reproduced_marker, reproduced_val
 from morrowglass.model.transformer import ModelConfig, MorrowglassLM
 from morrowglass.repro import REPO_ROOT, git_provenance, now_iso, read_json, sha256_file, write_json, write_verified
 from morrowglass.train.trainer import CHECKPOINT_ROOT, RUNS_DIR, load_model_from_checkpoint
@@ -86,12 +87,15 @@ def _serving(run_id: str) -> dict[str, Any]:
     return s
 
 
-def model_card(run_id: str, runs_dir: Path = RUNS_DIR) -> str:
+def model_card(run_id: str, runs_dir: Path = RUNS_DIR, marker: dict[str, Any] | None = None) -> str:
+    """``marker`` is REPRODUCED.json when the weights are re-trained ones, whose scores are not the run record's."""
     rd = runs_dir / run_id
     summ, meta, cfg = read_json(rd / "summary.json"), read_json(rd / "metadata.json"), read_json(rd / "config.json")
     tr, mc = cfg["train"], cfg["model"]
     val = summ["final"]["val"]
     test = read_json(rd / "test_eval.json") if (rd / "test_eval.json").exists() else None
+    if marker:
+        val, test = reproduced_val(marker), None
     name = hub_repo_name(run_id)
     tok = tr["tokenizer"]
     lines = [
@@ -114,6 +118,8 @@ def model_card(run_id: str, runs_dir: Path = RUNS_DIR) -> str:
         "> **Not instruction-tuned and not a general model.** It continues text in a Shakespeare-like style. "
         "Use it to study small-model training, evaluation and serving, not to generate text anyone relies on.",
         "",
+        *([f"> **Re-trained weights.** {RETRAINED_NOTE} The training row, experiment verdicts and serving measurements "
+           "on this card describe the original run.", ""] if marker else []),
         "## Model",
         "",
         "| | |",
@@ -140,13 +146,15 @@ def model_card(run_id: str, runs_dir: Path = RUNS_DIR) -> str:
         "",
         "| split | bits/byte | note |",
         "|---|---|---|",
-        f"| validation | {_fmt_ci(val)} | top-1 ECE {val.get('calibration', {}).get('ece', float('nan')):.3f} |",
+        f"| validation | {_fmt_ci(val)} | " + ("re-trained weights" if marker else
+                                               f"top-1 ECE {val.get('calibration', {}).get('ece', float('nan')):.3f}") + " |",
     ]
     if test and "test" in test["results"]:
         lines.append(f"| test | {_fmt_ci(test['results']['test'])} | opened once on {test['evaluated'][:10]}, "
                      "logged in reports/test_access_log.jsonl |")
     else:
-        lines.append("| test | not opened | the test split stays locked until `morrowglass final-test` |")
+        lines.append("| test | not scored | re-trained weights |" if marker else
+                     "| test | not opened | the test split stays locked until `morrowglass final-test` |")
     verdicts = _verdicts(run_id)
     if verdicts:
         lines += ["", "## Pre-registered experiments this run belongs to", "",
@@ -230,7 +238,8 @@ def export_hf(run_id: str, out_root: Path = EXPORT_ROOT, card_root: Path | None 
     if out.exists():
         shutil.rmtree(out)
     hub.save_pretrained(out)
-    write_verified(out / "README.md", model_card(run_id, runs_dir).encode())
+    marker = reproduced_marker(ckpt_root / run_id)
+    write_verified(out / "README.md", model_card(run_id, runs_dir, marker).encode())
     tok_name = state["tokenizer"]
     if tok_name.startswith("bpe"):
         dataset = read_json(runs_dir / run_id / "config.json")["train"]["dataset"]
@@ -249,11 +258,13 @@ def export_hf(run_id: str, out_root: Path = EXPORT_ROOT, card_root: Path | None 
         "files": {p.name: {"sha256": sha256_file(p), "bytes": p.stat().st_size}
                   for p in sorted(out.iterdir()) if p.is_file()},
         "roundtrip_max_abs_logit_diff": diff,
+        "checkpoint_origin": "reproduced" if marker else "original",
         "published": False,
         "publish_command_after_owner_approval": publish_command(run_id),
     }
     write_json(out / "morrowglass.json", info)
-    if card_root is not None:  # small text files only (weights stay out of git)
+    # small text files only (weights stay out of git); the committed card describes the original weights
+    if card_root is not None and not marker:
         cd = card_root / run_id
         cd.mkdir(parents=True, exist_ok=True)
         for f in ("README.md", "config.json", "morrowglass.json"):

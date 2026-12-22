@@ -73,7 +73,7 @@ export interface GenResult {
   mean_bits_per_token_self: number; baseline?: { model: string; text: string; order: number };
 }
 
-export interface AttentionResult { tokens: string[]; n_layer: number; n_head: number; attention: number[][][][]; caveat: string }
+export interface AttentionResult { tokens: string[]; n_layer: number; n_head: number; attention: number[][][][]; caveat: string; run_id?: string }
 
 async function j<T>(url: string, init?: RequestInit): Promise<T> {
   const r = await fetch(url, init);

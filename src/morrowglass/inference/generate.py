@@ -19,6 +19,8 @@ from morrowglass.model.transformer import KVCache, MorrowglassLM
 from morrowglass.tokenizer.tokenizers import Tokenizer
 
 MAX_NEW_TOKENS = 400
+MIN_SEED, MAX_SEED = -(2**63), 2**63 - 1  # what torch.Generator and OpenAI's schema both take
+MIN_TEMPERATURE = 1e-6  # below this the scaled logits overflow float32
 
 
 @dataclass
@@ -78,7 +80,7 @@ def _filtered_probs(logits: torch.Tensor, temperature: float, top_k: int | None)
         p = torch.zeros_like(logits)
         p[logits.argmax()] = 1.0
         return p
-    scaled = logits / temperature
+    scaled = logits / max(temperature, MIN_TEMPERATURE)
     if top_k is not None and 0 < top_k < scaled.numel():
         kth = torch.topk(scaled, top_k).values[-1]
         scaled = scaled.masked_fill(scaled < kth, float("-inf"))

@@ -148,8 +148,11 @@ class KneserNey:
         for _ in range(max_new):
             hist = pack(np.array(out[-(self.n - 1):] if self.n > 1 else [], dtype=np.int64), self.w)
             p = self.distribution(hist)
+            if temperature <= 0:
+                out.append(int(p.argmax()))
+                continue
             if temperature != 1.0:
-                p = p ** (1.0 / max(temperature, 1e-3))
+                p = (p / p.max()) ** (1.0 / max(temperature, 1e-3))  # scaled first, so the power cannot underflow to 0
             p = p / p.sum()
             out.append(int(rng.choice(self.V, p=p)))
         return out[len(prompt_ids):]

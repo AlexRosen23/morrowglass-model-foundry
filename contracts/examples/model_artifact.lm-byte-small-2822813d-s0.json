@@ -104,7 +104,7 @@
     "tests/test_trainer.py::test_checkpoint_roundtrip_identical_logits",
     "tests/test_trainer.py::test_corrupted_checkpoint_is_rejected",
     "tests/test_inference.py::test_generation_deterministic_under_seed",
-    "tests/test_contracts.py::test_export_matches_schema"
+    "tests/test_api.py::test_export_matches_schema"
   ],
   "tokenizer": {
     "kind": "utf-8 bytes (ids 0-255)",

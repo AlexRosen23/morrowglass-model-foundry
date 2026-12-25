@@ -63,7 +63,7 @@ def test_keys_next_to_a_digest_are_still_caught(rel: str, tmp_path: Path) -> Non
 
     same_line = list(lines)
     same_line[digest_line] += f' "api_key": "{fake_key("plant-key")}",'
-    fresh = same_line + [f'"gh_token": "ghp_{fake_key("plant-gh")}{fake_key("plant-gh-tail")[:4]}",']
+    fresh = [*same_line, f'"gh_token": "ghp_{fake_key("plant-gh")}{fake_key("plant-gh-tail")[:4]}",']
     planted = tmp_path / "planted"
     (planted / rel).parent.mkdir(parents=True)
     (planted / rel).write_text("\n".join(fresh) + "\n")

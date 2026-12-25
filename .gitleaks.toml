@@ -5,7 +5,10 @@ useDefault = true
 # Confirmed by hand 2026-11-08: run metadata records content hashes under keys such as
 # "tokenizer_sha256"; the word "token" trips generic-api-key. Only exact 64-hex sha256 digests
 # under a *_sha256 key are allowed; any other value under those keys is still scanned.
+# Anchored 2026-12-25 to the whole line: unanchored, the regex also hid any key sitting on the same line as a
+# digest (all of a minified JSON file). Every digest line in the repo is one key per line, so nothing else changes.
+# tests/test_gitleaks_allowlist.py plants keys next to a digest and must keep passing.
 [allowlist]
-description = "sha256 content digests in run metadata"
+description = "sha256 content digests in run metadata (whole line only)"
 regexTarget = "line"
-regexes = ['''"[a-z_]*sha256"\s*:\s*"[0-9a-f]{64}"''']
+regexes = ['''^\s*"[a-z_]*sha256"\s*:\s*"[0-9a-f]{64}",?\s*$''']

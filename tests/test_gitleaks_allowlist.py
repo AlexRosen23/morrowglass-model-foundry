@@ -42,9 +42,12 @@ def scan(root: Path, tmp: Path) -> list[int]:
     return sorted({f["StartLine"] for f in json.loads(report.read_text())})
 
 
-def fake_key() -> str:
+def fake_key(seed: str) -> str:
+    """A fake value from a fixed seed, not a random draw: about 1 random value in 60 contains one of the generic
+    rule's stopwords and is never reported, which made a random plant flaky. Seeded values are the same every run."""
+    rng = random.Random(seed)
     alnum = string.ascii_letters + string.digits
-    return "".join(random.choice(alnum) for _ in range(32))
+    return "".join(rng.choice(alnum) for _ in range(32))
 
 
 @pytest.mark.parametrize("rel", COVERED)
@@ -59,8 +62,8 @@ def test_keys_next_to_a_digest_are_still_caught(rel: str, tmp_path: Path) -> Non
     assert scan(clean, tmp_path) == [], "the digest lines stay allowlisted"
 
     same_line = list(lines)
-    same_line[digest_line] += f' "api_key": "{fake_key()}",'
-    fresh = same_line + [f'"gh_token": "ghp_{fake_key()}{fake_key()[:4]}",']
+    same_line[digest_line] += f' "api_key": "{fake_key("plant-key")}",'
+    fresh = same_line + [f'"gh_token": "ghp_{fake_key("plant-gh")}{fake_key("plant-gh-tail")[:4]}",']
     planted = tmp_path / "planted"
     (planted / rel).parent.mkdir(parents=True)
     (planted / rel).write_text("\n".join(fresh) + "\n")

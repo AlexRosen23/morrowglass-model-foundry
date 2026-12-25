@@ -13,6 +13,8 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+      - name: No paid lab kit files (labkit/, WORKBOOK.md, LICENSE-LABKIT.md)
+        run: sh scripts/check-no-labkit.sh
       - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
         with:
           python-version: "3.12"

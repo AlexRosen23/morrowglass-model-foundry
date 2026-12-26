@@ -4,9 +4,9 @@ Morrowglass is a small language-model laboratory that runs on a laptop. It has a
 
 **This is the source-of-truth features list.** Every PR that adds, changes, removes or switches off something a person can see or use updates this file in the same PR (see "Keeping this file true").
 
-- **Repo:** AlexRosen23/morrowglass-model-foundry (public) · **Folder:** `~/Desktop/Claude Projects/Morrowglass Model Foundry`
-- **Status:** Working. All 14 research experiments and all 4 serving/eval studies have run and are analysed. Nothing is deployed; everything runs on 127.0.0.1. · **Version:** none tagged · **`main`:** `42c0a4f` (2026-11-15)
-- **Last updated:** 2026-11-15, written from the code, README, docs and tests.
+- **Repo:** AlexRosen23/morrowglass-model-foundry (public)
+- **Status:** Working. All 14 research experiments and all 4 serving/eval studies have run and are analysed. Nothing is deployed; everything runs on 127.0.0.1. · **Version:** none tagged · **`main`:** `7ee1999` (2026-12-25)
+- **Last updated:** 2026-12-26 (counts, CI steps and change log re-checked against main); first written 2026-11-15 from the code, README, docs and tests.
 
 **Status words** (a feature with no status word is live):
 

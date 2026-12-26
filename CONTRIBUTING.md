@@ -28,12 +28,12 @@ Requirements:
 | `make test` | pytest (CPU, a few minutes) |
 | `make smoke` | end-to-end tiny experiments on the offline sample |
 | `make web-check` | TypeScript + production build |
-| `make ci` | all of the above, which is what `.github/workflows/ci.yml` runs |
+| `make ci` | all of the above. `.github/workflows/ci.yml` also runs `sh scripts/check-no-labkit.sh` |
 
 **CI status.** GitHub Actions runs `.github/workflows/ci.yml` on every pull request and on pushes to
 `main`. It was enabled with the author's approval on 2026-11-08, while the repository was still private.
 The repository has been public since 2026-11-09, so standard Linux runners no longer use the private-repo
-minute budget. Still run `make ci` locally before pushing: it is the same checks, and faster to iterate on.
+minute budget. Still run `make ci` locally before pushing: it is the same checks apart from that script, and faster to iterate on.
 
 ## Running experiments
 

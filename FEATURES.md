@@ -24,14 +24,14 @@ Morrowglass is a small language-model laboratory that runs on a laptop. It has a
 | --- | --- |
 | Stack | Python 3.12, PyTorch 2.15 (MPS or CPU), Hugging Face `tokenizers`, FastAPI, SQLite (derived index only), safetensors, lm-eval 0.4.13 (separate venv), Vite + React + TypeScript, `uv`, `pytest`, `ruff`, `mypy` |
 | Ports | API 127.0.0.1:5100, workbench 127.0.0.1:5101, lm-eval harness endpoint 5102 |
-| Python source | 6,772 lines in `src/morrowglass/` (37 files) |
-| Web source | 1,314 lines in `web/src/` (7 files) |
-| Tests | 114 test functions in 17 files (139 collected by pytest per the README, because some are parametrised) |
+| Python source | 6,884 lines in `src/morrowglass/` (41 files) |
+| Web source | 1,325 lines in `web/src/` (7 files) |
+| Tests | 129 test functions in 19 files; 156 tests, because some are parametrised |
 | Experiments | 12 registered experiments (14 verdicts with the two seed follow-ups) and 4 registered serving/eval studies |
 | Committed evidence | 40 run records in `reports/runs/`, 14 experiment verdicts, 17 verified claims in `resume_evidence/metrics.json` |
 | Best result | BPE-1024 small model: 2.007 bits per byte on validation, against 2.107 for the best n-gram baseline |
-| PRs merged | 12 (#1 to #12), 2026-11-09 to 2026-11-11 |
-| CI | GitHub Actions, Linux CPU runners: lint, types, tests, smoke, web build |
+| PRs merged | 23 (#1 to #24 except #19), 2026-11-09 to 2026-12-26 |
+| CI | GitHub Actions, Linux CPU runners: file guard, lint, types, tests, smoke, web build |
 | Data | Project Gutenberg #100 (public domain); a 320 KB offline sample is committed |
 | Paid services / API keys | None |
 
@@ -80,7 +80,7 @@ Morrowglass is a small language-model laboratory that runs on a laptop. It has a
 | `make api` / `make web` | The API alone, or the Vite dev server alone |
 | `make test` / `make test-fast` | Full pytest suite (writes `reports/test_summary.json`) / model, data and metric tests only |
 | `make lint` / `make typecheck` / `make web-check` | ruff / mypy / TypeScript typecheck plus production build |
-| `make ci` | Everything the GitHub Actions workflow runs |
+| `make ci` | What the GitHub Actions workflow runs, except its file guard (`scripts/check-no-labkit.sh`) |
 | `make standard` | The 8 core standard-profile experiments (about 45 to 60 minutes on Apple silicon, idempotent); the 4 follow-ups are listed in `scripts/run_standard.sh` |
 | `make analyze` / `make report` | Verdicts and plots from saved runs / `docs/RESULTS.md`, HTML report, `resume_evidence/metrics.json` |
 | `make serve-openai` | API plus `/v1` with the flagship as the default model (needs its local checkpoint) |
@@ -232,7 +232,7 @@ All numbers are bits per byte on held-out plays (lower is better), from `docs/RE
 
 - **Project Gutenberg #100**: the only data source (public domain).
 - **EleutherAI lm-evaluation-harness 0.4.13**: pinned in `eval/lm-eval-requirements.txt`, in its own venv; talks to `/v1/completions` over HTTP.
-- **Hugging Face**: `transformers` 4.57.6 (optional group) for distilgpt2 and LoRA; Hub-format export (never uploaded); `tokenizers` for BPE.
+- **Hugging Face**: `transformers` 5.23.0 (optional group) for distilgpt2 and LoRA; Hub-format export (never uploaded); `tokenizers` for BPE.
 - **OpenAI client libraries**: work against `base_url="http://127.0.0.1:5100/v1"` with any API key.
 - **Other local apps**: can read `/health`, `/capabilities`, `/runs` and `/runs/{run_id}`; `scripts/demo.sh` adds user-local `uv` and `node` paths so a launcher with a minimal PATH can start it.
 - **gitleaks**: pre-commit and pre-push hooks in `.githooks/`; `.gitleaks.toml` allows only exact 64-hex digests under `*_sha256` keys.
@@ -248,8 +248,8 @@ All numbers are bits per byte on held-out plays (lower is better), from `docs/RE
 
 ## 7. Tests and evidence
 
-- **Counted from source on 2026-11-15, not run:** 114 `def test_` functions in 17 files under `tests/`. The README states 139 collected tests at `5921e39` (parametrised cases expand the count).
-- **Command:** `make test` (CPU, a few minutes, no network); `make ci` runs lint, types, tests, smoke and the web build.
+- **Last checked 2026-12-26 against `7ee1999`:** 129 test functions in 19 files under `tests/`. pytest collected 153 tests locally and skipped `test_lora.py` (3 more). CI passed on the same commit.
+- **Command:** `make test` (CPU, a few minutes, no network); `make ci` runs lint, types, tests, smoke and the web build (CI adds the file guard).
 
 | File | Test functions | Covers |
 | --- | --- | --- |
@@ -264,6 +264,8 @@ All numbers are bits per byte on held-out plays (lower is better), from `docs/RE
 | `test_lora.py`, `test_portable_provenance.py` | 3 each | LoRA plumbing on a local random GPT-2, portable records |
 | `test_hub_export.py`, `test_report_without_weights.py`, `test_synthetic_learning.py` | 2 each | Hub round trip, fresh-clone report, copy-rule control |
 | `test_quant.py` | 1 | int8 |
+| `test_regressions.py` | 14 | one test per fixed bug (#21) |
+| `test_gitleaks_allowlist.py` | 1 | the digest allowlist does not hide other secrets |
 
 - **Recorded results (from README, dated):**
   - 2026-11-10: a fresh clone of `513f958` passed `make setup`, `make smoke`, `make test` (134/134), ruff, mypy and the web build; GitHub Actions passed on the same commit.
@@ -295,6 +297,13 @@ All numbers are bits per byte on held-out plays (lower is better), from `docs/RE
 
 | Date | PR | Change |
 | --- | --- | --- |
+| 2026-12-26 | #24 | Vite 7.3.8 (dev-server advisory) |
+| 2026-12-25 | #23 | CI file guard (`scripts/check-no-labkit.sh`) |
+| 2026-12-25 | #22 | Gitleaks digest allowlist anchored to whole lines, with a test |
+| 2026-12-22 | #21 | Bug fixes: server hang, unlogged test access, verdicts, exports, workbench state |
+| 2026-12-02 | #20 | Vite 7.3.7 (security fix) |
+| 2026-11-19 | #14 to #18 | Small fixes, `transformers` 5.23, README clarity, CI actions pinned to commit SHAs |
+| 2026-11-16 | #13 | This features list |
 | 2026-11-11 | #12 | README test count updated to 139 at `5921e39` |
 | 2026-11-10 | #11 | `make report` works on a fresh clone without weights |
 | 2026-11-10 | #10 | Local paths kept out of committed run records |

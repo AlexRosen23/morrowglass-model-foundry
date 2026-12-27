@@ -36,4 +36,4 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "24"
-      - run: cd web && npm ci --no-audit --no-fund && npm run build
+      - run: cd web && npm ci --no-audit --no-fund && npm run build && npm run site:test

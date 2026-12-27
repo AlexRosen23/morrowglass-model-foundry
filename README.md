@@ -35,6 +35,8 @@ Public-domain Shakespeare is split by play (so test text is never seen in traini
 
 ## Try it
 
+Live demo: https://morrowglass.alextrosen.dev (the trained model, running in your browser)
+
 ```bash
 make setup && make smoke && make demo     # then open http://127.0.0.1:5101
 ```
@@ -43,7 +45,7 @@ make setup && make smoke && make demo     # then open http://127.0.0.1:5101
 
 | | |
 |---|---|
-| **Status** | Working. All 14 research experiments (12 plus 2 seed follow-ups) and all 4 serving/eval studies have run and are analysed. Nothing is deployed: everything runs on 127.0.0.1. |
+| **Status** | Working. All 14 research experiments (12 plus 2 seed follow-ups) and all 4 serving/eval studies have run and are analysed. One static page is public, [morrowglass.alextrosen.dev](https://morrowglass.alextrosen.dev), where the extended run's model writes in the visitor's browser. The API and the workbench run on 127.0.0.1 only. |
 | **Stack** | Python 3.12, PyTorch 2.15 (MPS or CPU), HF `tokenizers`, FastAPI, SQLite (a derived index only), safetensors, lm-eval 0.4.13 (separate venv), Vite + React + TypeScript, `uv`, `pytest`, `ruff`, `mypy` |
 | **Run it** | `make setup && make smoke && make demo`, then open http://127.0.0.1:5101 |
 | **Verified** | 2026-11-10, against `main` at `513f958` (after [#8](https://github.com/AlexRosen23/morrowglass-model-foundry/pull/8)). A fresh clone passed `make setup`, `make smoke`, `make test` (134/134), ruff, mypy and the web build. On 2026-11-11 `main` at `5921e39` (after #10 and #11) collects 139 tests; an audit run of the subset that does not train models (111 tests; the other 28 are in the trainer, synthetic-learning, paired, LoRA and seed-follow-up files) passed. `make demo` was started and checked in a browser. `/v1/completions` was last called on a real checkpoint on 2026-11-09. A skeptical-reviewer audit of a fresh clone on 2026-11-09 led to fixes [#5](https://github.com/AlexRosen23/morrowglass-model-foundry/pull/5), [#6](https://github.com/AlexRosen23/morrowglass-model-foundry/pull/6) and [#7](https://github.com/AlexRosen23/morrowglass-model-foundry/pull/7), followed by a pre-registered multi-seed follow-up (#8); all four were merged on 2026-11-10 (UTC). Last checked 2026-12-26 against `7ee1999`: CI passed; test count in [Testing and CI](#testing-and-ci). |
@@ -123,6 +125,7 @@ Each of these is visible in the code, not just the docs:
 | OpenAI-compatible `/v1/completions` (echo, logprobs, stop, seed, top-p/top-k, SSE) and `/v1/chat/completions` | Working, loopback only | `tests/test_openai_api.py`: echo logprobs = direct forward; stream = non-stream; seed determinism; non-loopback hosts refused. Called by hand on 2026-11-09. |
 | EleutherAI lm-evaluation-harness through `/v1/completions` | Working (about 2.5 h for all models) | `reports/lm_eval/summary.json`, `run_meta.json` per model; pinned in `eval/lm-eval-requirements.txt` |
 | Hugging Face Hub-compatible export (safetensors + config + model card) | Working, local only | `tests/test_hub_export.py` (identical logits, no network); `reports/hf_export/*/morrowglass.json`. **Nothing has been published to the Hub.** |
+| Public page: the trained model in the browser | Working | `web/site/tests/engine.test.ts`: the TypeScript forward pass picks the same bytes as PyTorch, with the same probabilities to 0.001 bits; the float16 copy scores 1.9933 val bpb, same as the record (`web/site/model.json`). Its scores and verdicts are read from `reports/` when it is built. |
 | Dynamic int8 quantisation study | Working (the hypothesis failed) | `tests/test_quant.py`; `reports/serving/int8/*.json` |
 | FastAPI backend: run browser, generation, attention maps, bounded smoke job with SSE progress and cancel | Working, local only (127.0.0.1) | `tests/test_api.py`: responses equal the files on disk; path traversal → 404 |
 | Read-only contract for other local apps (`/health`, `/capabilities`, `/runs`, `/runs/{id}`) | Working | `tests/test_api.py`; read by the author's (private) Constellation dashboard |
@@ -132,7 +135,7 @@ Each of these is visible in the code, not just the docs:
 | Multi-seed main track | Partial | The flagship recipe has 3 seeds and the digit-sum scratchpad 5 per arm (follow-ups registered before training); the optimisation study has 3; every other arm has one |
 | Production serving: batching, auth, rate limits, tracing, container, deployment | Not built | On purpose: single process, batch 1, loopback only |
 | CUDA, multi-GPU | Not built | On purpose: the target is Apple silicon |
-| Weights and processed data in git | Not built (by design) | Checkpoints, Hub folders and processed text are rebuilt locally; only hashes and model cards are committed |
+| Weights and processed data in git | Not built (by design) | Checkpoints, Hub folders and processed text are rebuilt locally; only hashes and model cards are committed. The public page serves one float16 copy of the extended run's weights, made by `make site-model` |
 
 Nothing here is simulated. The language-model runs trained on real text, and the digit-sum data is synthetic by design (generated from a seed). The demo serves recorded runs. Live generation and `/v1` need a local checkpoint, and smoke outputs are labelled `SMOKE` and never count as evidence.
 
@@ -460,7 +463,7 @@ Quality held, but decoding got slower. The fp32 baselines here were far slower t
 - **Checkpoint selection.** The best checkpoint is picked on a 64-window subset of validation, and the full validation split is then reported. That is mildly optimistic for runs whose best step is not the last (the extended run: 8,400 of 10,000). The once-opened test split is the unbiased number.
 - **Interval width.** The per-run intervals bootstrap 256-token windows as if they were independent. Neighbouring windows are correlated: 8 KiB blocks give intervals about twice as wide ([docs/PAIRED_RESULTS.md](docs/PAIRED_RESULTS.md)). Differences between models are better judged with the paired test.
 - **Timings.** Every timing was taken on a shared machine (load average 30-77 at various points), so treat timings as indicative.
-- **Weights stay local.** On a fresh clone, Generate, Attention and `/v1` need `make reproduce-scratch` (re-trained flagship, labelled as such) or fall back to a labelled smoke checkpoint.
+- **Weights are not in git.** On a fresh clone, Generate, Attention and `/v1` need `make reproduce-scratch` (re-trained flagship, labelled as such) or fall back to a labelled smoke checkpoint.
 - **No frontend tests.** The workbench is checked by the TypeScript build and by hand in a browser; there are no component or end-to-end tests in CI.
 
 **Next highest-value steps**
@@ -490,6 +493,7 @@ Quality held, but decoding got slower. The fp32 baselines here were far slower t
 | `src/morrowglass/contracts.py`, `contracts/` | Model-artifact manifest, JSON Schema and an example |
 | `src/morrowglass/cli.py`, `repro.py`, `hardware.py` | `morrowglass` CLI; seeds, hashes, verified writes; device detection |
 | `web/` | Vite + React + TypeScript workbench; hand-written SVG charts (`src/charts.tsx`) |
+| `web/site/` | The public page: the model's forward pass in TypeScript, and its Cloudflare deploy step |
 | `eval/` | lm-eval pin list and the custom task over our validation split |
 | `reports/runs/` | 40 run records (config, metadata, metrics.jsonl, summary, test_eval, bench) |
 | `reports/experiments/` | 14 verdicts with plots and researcher notes |

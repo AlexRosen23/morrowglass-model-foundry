@@ -33,11 +33,13 @@ onmessage = async ({ data }: MessageEvent<Ask>) => {
   try {
     engine ??= load(); // one download, even if a second run is asked for while it lasts
     const ready = await engine;
+    if (mine !== run) return;
     let n = 0;
     for (const { byte, top, looked, windowStart } of write(ready, data.prompt, data.count, data.heat, Math.random)) {
-      if (mine !== run) return;
       tell({ kind: 'step', run: mine, byte, top, looked, windowStart });
-      if (++n % 3 === 0) await pause();
+      if (++n % 3) continue;
+      await pause();
+      if (mine !== run) return; // before the next letter: both runs use one engine, and reading would disturb the newer run
     }
     if (mine === run) tell({ kind: 'done', run: mine });
   } catch (error) {

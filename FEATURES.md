@@ -235,6 +235,7 @@ All numbers are bits per byte on held-out plays (lower is better), from `docs/RE
 - **The model writes in the browser**: the extended run (`lm-byte-small-240f8c28-s0`, 1.87M parameters) in plain TypeScript with a KV cache, in a web worker. The visitor gives an opening and picks how daring it should be. Past 256 bytes the window restarts from its newer half, where the Python sampler slides by one byte, so long texts can differ from it.
 - **Letter by letter**: click any letter for the five likeliest choices and shading for the letters it looked at (average over all heads).
 - **Scores, misses and verdict counts** are read from `reports/` at build time. The build stops if the four misses it describes no longer match the records.
+- **Look**: a leaded-glass window. `web/site/window.py` draws `dawn.svg` and `crack.svg`; the typefaces are Grenze and Grenze Gotisch, served from the site under the SIL Open Font License.
 - **Static only**: no server code, cookies or analytics; what a visitor types stays in the page. A Buy link to the separate Transformer Lab Kit.
 
 ## 5. Integrations

@@ -59,7 +59,9 @@ const PARTS: Record<string, string> = {
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="The Morrowglass page with a scene the model wrote and its guesses for one letter">
 <meta name="twitter:card" content="summary_large_image">
-<link rel="icon" href="/icon.svg" type="image/svg+xml">`,
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="preload" href="/fonts/grenze-gotisch.woff2" as="font" type="font/woff2" crossorigin>
+<meta name="theme-color" content="#1b1a26">`,
   SCORES: scores(),
   EXAMPLE: example(),
 };

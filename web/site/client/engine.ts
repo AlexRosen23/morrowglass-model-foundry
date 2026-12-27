@@ -163,7 +163,7 @@ export function* write(engine: Engine, prompt: number[], count: number, heat: nu
   let windowStart = Math.max(0, ids.length - block_size / 2);
   const readFrom = (start: number): Float32Array => {
     engine.reset();
-    let scores = new Float32Array(0);
+    let scores: Float32Array = new Float32Array(0);
     for (let i = start; i < ids.length; i++) scores = engine.read(ids[i]!);
     return scores;
   };

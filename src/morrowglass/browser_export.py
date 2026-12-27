@@ -1,11 +1,11 @@
-"""Half-precision copy of a trained model for the public web page (``web/site``), which runs it in the visitor's browser.
+"""Half-precision copy of a trained model for the public web page (``web/site``), which runs it in the browser.
 
 ``make site-model`` writes two files:
 
 - ``web/site/static/model/weights.bin``: every weight as little-endian float16, one tensor after another. It is not
   committed, like every other weight file in this project; its sha256 is.
 - ``web/site/model.json``: the model's shape, where each tensor starts, hashes, the half-precision copy's score on the
-  validation plays, and what PyTorch answers for a few prompts. ``web/site/tests`` holds the browser code to those answers.
+  validation plays, and what PyTorch answers for a few prompts. ``web/site/tests`` checks the browser code on them.
 
 Only the validation split is read. The test split stays locked.
 """
@@ -37,7 +37,7 @@ def pack(model: MorrowglassLM) -> tuple[bytes, dict[str, dict[str, Any]]]:
     """All weights as float16, and each tensor's shape and start (counted in numbers, not bytes)."""
     cfg = model.cfg
     if cfg.bias or not cfg.tie_weights or cfg.pos_encoding != "learned" or not cfg.causal:
-        raise ValueError("the browser engine only knows causal models with tied weights, learned positions and no biases")
+        raise ValueError("the browser engine needs a causal model with tied weights, learned positions and no biases")
     parts, index, start = [], {}, 0
     for name, p in model.named_parameters():  # tied weights appear once, as tok_emb.weight
         a = p.detach().cpu().numpy().astype("<f2")
@@ -91,8 +91,8 @@ def export(run_id: str, source: Path, out: Path = SITE) -> dict[str, Any]:
     tok = ByteTokenizer()
     ids = np.asarray(tok.encode(text.decode()), dtype=np.int64)
     val = TokenSplit(ids=ids, byte_len=token_byte_lengths(tok), n_bytes=len(text), sha256=sha256_bytes(ids.tobytes()))
-    recorded_split = read_json(REPO_ROOT / "reports" / "runs" / run_id / "metadata.json")["data"]["token_ids_sha256"]["val"]
-    if val.sha256 != recorded_split:
+    recorded = read_json(REPO_ROOT / "reports" / "runs" / run_id / "metadata.json")
+    if val.sha256 != recorded["data"]["token_ids_sha256"]["val"]:
         raise ValueError("this validation text is not the one the run was scored on")
     score = evaluate_lm(half, val, "cpu", ci=False)["bits_per_byte"]
 
@@ -121,8 +121,9 @@ def main() -> None:
     p.add_argument("--source", type=Path, default=REPO_ROOT, help="checkout with artifacts/ and data/processed/")
     a = p.parse_args()
     r = export(a.run, a.source)
+    score = r["val_bits_per_byte"]
     print(f"{r['weights_bytes']:,} bytes, sha256 {r['weights_sha256'][:12]}…, validation bits per byte: "
-          f"{r['val_bits_per_byte']['recorded']:.4f} recorded, {r['val_bits_per_byte']['half_precision']:.4f} in half precision")
+          f"{score['recorded']:.4f} recorded, {score['half_precision']:.4f} in half precision")
 
 
 if __name__ == "__main__":

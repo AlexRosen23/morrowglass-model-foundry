@@ -11,6 +11,7 @@ let letters: HTMLElement[] = []; // one per byte: the opening, then everything w
 let steps: Step[] = [];
 let openingLength = 0;
 let current = -1;
+let run = 0; // answers from an older run are dropped, because some are still on their way after a stop
 let worker: Worker | undefined;
 
 const ask = (m: Ask): void => worker!.postMessage(m);
@@ -52,11 +53,12 @@ function show(n: number): void {
   guesses.replaceChildren(...step.top.map(([byte, chance]) => {
     const row = document.createElement('li');
     const name = document.createElement('span');
-    const bar = document.createElement('meter');
+    const bar = document.createElement('span');
     const share = document.createElement('span');
     name.textContent = nameOf(byte);
-    bar.value = chance;
-    bar.setAttribute('aria-hidden', 'true');
+    bar.className = 'chance';
+    bar.append(document.createElement('i'));
+    (bar.firstChild as HTMLElement).style.width = `${chance * 100}%`;
     share.textContent = percent(chance);
     if (byte === step.byte) row.className = 'took';
     row.append(name, bar, share);
@@ -74,7 +76,9 @@ function finish(message: string): void {
 }
 
 function hear({ data }: MessageEvent<Tell>): void {
-  if (data.kind === 'loading') status.textContent = `Fetching the model, ${Math.round(data.share * 100)}%`;
+  if (data.kind === 'loading') {
+    if (go.disabled) status.textContent = `Fetching the model, ${Math.round(data.share * 100)}%`;
+  } else if (data.run !== run) return;
   else if (data.kind === 'step') {
     if (!steps.length) status.textContent = 'Writing…';
     steps.push(data);
@@ -93,7 +97,7 @@ form.addEventListener('submit', (event) => {
   if (!worker) {
     worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' });
     worker.onmessage = hear;
-    worker.onerror = () => hear({ data: { kind: 'failed' } } as MessageEvent<Tell>);
+    worker.onerror = () => hear({ data: { kind: 'failed', run } } as MessageEvent<Tell>);
   }
   const prompt = [...new TextEncoder().encode(opening.value.replace(/\r\n?/g, '\n') || '\n')];
   script.replaceChildren();
@@ -104,11 +108,11 @@ form.addEventListener('submit', (event) => {
   for (const byte of prompt) add(byte, 'given');
   busy(true);
   status.textContent = 'Starting…';
-  ask({ kind: 'write', prompt, count: LENGTH, heat: Number(heat.value) });
+  ask({ kind: 'write', run: ++run, prompt, count: LENGTH, heat: Number(heat.value) });
 });
 
 stop.addEventListener('click', () => {
-  ask({ kind: 'stop' });
+  ask({ kind: 'stop', run: ++run });
   finish(steps.length ? 'Stopped. Click any letter to see what else it might have written.' : 'Stopped.');
 });
 script.addEventListener('click', (event) => {

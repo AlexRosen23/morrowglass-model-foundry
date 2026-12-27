@@ -26,7 +26,7 @@ def test_round_trip_keeps_every_weight_to_half_precision() -> None:
 
 
 def test_models_the_browser_cannot_run_are_refused() -> None:
-    with pytest.raises(ValueError, match="only knows"):
+    with pytest.raises(ValueError, match="browser engine needs"):
         pack(MorrowglassLM(ModelConfig(vocab_size=8, block_size=8, n_layer=1, n_head=1, d_model=8, pos_encoding="none")))
 
 

@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>About, privacy and terms: Morrowglass</title>
+<meta name="description" content="How the Morrowglass model was made, what happens to what you type, and the terms.">
+<link rel="canonical" href="__ORIGIN__/about/">
+<meta property="og:url" content="__ORIGIN__/about/">
+<meta property="og:title" content="About Morrowglass">
+<meta property="og:description" content="How the model was made, what happens to what you type, and the terms.">
+<!--SHARE-->
+<link rel="stylesheet" href="../../site.css">
+</head>
+<body>
+<!--HEADER-->
+<main id="main" class="text">
+  <h1>About, privacy and terms</h1>
+  <p>Morrowglass is a small language-model lab made by <a href="https://alextrosen.dev/">Alex T. Rosen</a>. Effective December 27, 2026.</p>
+  <h2>The model</h2>
+  <ul>
+    <li>It is a Transformer with __PARAMS__ adjustable numbers, written from scratch. It sees up to 256 letters at a time.</li>
+    <li>It was trained on 38 of the 44 works in <a href="https://www.gutenberg.org/ebooks/100">Project Gutenberg&rsquo;s complete Shakespeare</a>, which is in the public domain in the United States. The other six plays were held back for scoring.</li>
+    <li>The page runs a half-precision copy, which scores the same as the original to four decimal places. Its choices were checked against PyTorch&rsquo;s.</li>
+    <li>Everything it writes is made up. It can produce the insults and violence found in the plays, and now and then a line it has memorised.</li>
+  </ul>
+  <h2>Privacy</h2>
+  <p>What you type stays in the page. Nothing is uploaded or saved.</p>
+  <p>The site is hosted on Cloudflare, which processes standard request data, such as your IP address and browser type, to serve and protect it. There are no accounts, cookies, ads or analytics. The kit is sold on Payhip, which has its own privacy policy.</p>
+  <h2>Terms</h2>
+  <p>The site is free to use and comes as is, without warranty of any kind. The code is open source under the <a href="https://github.com/AlexRosen23/morrowglass-model-foundry/blob/main/LICENSE">MIT licence</a>. The lab kit is a separate paid product with its own licence.</p>
+  <p>Questions: use the contact details at <a href="https://alextrosen.dev/">alextrosen.dev</a>.</p>
+</main>
+<!--FOOTER-->
+</body>
+</html>

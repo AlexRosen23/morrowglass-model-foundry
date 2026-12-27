@@ -6,7 +6,7 @@ WEB_PORT ?= 5101
 
 .PHONY: help setup data smoke test test-fast lint typecheck web-check ci demo api web standard analyze report \
         final-test bench export reproduce-scratch clean distclean serve-openai bench-kv quant-int8 \
-        lm-eval-setup lm-eval export-hf serving-report paired
+        lm-eval-setup lm-eval export-hf serving-report paired site-model
 
 help:
 	@grep -E '^[a-z0-9-]+:.*?## ' $(MAKEFILE_LIST) | awk -F':.*?## ' '{printf "  %-18s %s\n", $$1, $$2}'
@@ -39,8 +39,8 @@ lint: ## ruff
 typecheck: ## mypy (strict defs)
 	$(UV) run --frozen mypy
 
-web-check: ## TypeScript typecheck + production build
-	cd web && npm run build
+web-check: ## TypeScript typecheck + production build, and the public page's engine against PyTorch's answers
+	cd web && npm run build && npm run site:test
 
 ci: lint typecheck test smoke web-check ## Everything .github/workflows/ci.yml runs on GitHub Actions; run it locally before pushing
 
@@ -98,6 +98,9 @@ serving-report: ## docs/SERVING_RESULTS.md from the saved serving records
 reproduce-scratch: ## Re-train the flagship into reports/reproduce/, compare with the record, install weights if none (~5 min)
 	$(MG) data prepare --fetch
 	$(MG) reproduce $(FLAGSHIP)
+
+site-model: ## Half-precision weights for the public page in web/site (CPU, ~10 s; needs the checkpoint and data)
+	$(UV) run --frozen python -m morrowglass.browser_export
 
 clean: ## Remove caches, smoke outputs and the web build (keeps checkpoints and evidence)
 	rm -rf .pytest_cache .ruff_cache .mypy_cache reports/smoke web/dist artifacts/tokens artifacts/ledger.sqlite

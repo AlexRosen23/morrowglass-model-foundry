@@ -27,7 +27,7 @@ Requirements:
 | `make typecheck` | mypy |
 | `make test` | pytest (CPU, a few minutes) |
 | `make smoke` | end-to-end tiny experiments on the offline sample |
-| `make web-check` | TypeScript + production build |
+| `make web-check` | TypeScript + production build, and the public page's engine against PyTorch's answers |
 | `make ci` | all of the above. `.github/workflows/ci.yml` also runs `sh scripts/check-no-labkit.sh` |
 
 **CI status.** GitHub Actions runs `.github/workflows/ci.yml` on every pull request and on pushes to
@@ -78,4 +78,4 @@ No secrets are used. `.env*` files are gitignored; nothing needs one.
 
 - **Releases.** Annotated tags (`git tag -a v0.1.0 -m …`).
 - **Rollback.** `git revert` through a PR; never force-push.
-- **Deployment.** Nothing is deployed. The API binds to `127.0.0.1` only.
+- **Deployment.** Only the public page in `web/site` is deployed (Cloudflare Workers static assets, https://morrowglass.alextrosen.dev), by hand from a clean checkout of `main`: `make site-model`, then in `web/` run `npm run site:check` and `npm run site:deploy`. To roll back, deploy the earlier commit. The API binds to `127.0.0.1` only.

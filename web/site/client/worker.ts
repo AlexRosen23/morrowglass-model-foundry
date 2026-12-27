@@ -1,0 +1,46 @@
+// Runs the model off the page's own thread, so the page stays responsive while it writes.
+import { Engine, widen, write, type ModelFile } from './engine.ts';
+
+export type Ask = { kind: 'write'; prompt: number[]; count: number; heat: number } | { kind: 'stop' };
+export type Tell =
+  | { kind: 'loading'; share: number } | { kind: 'step'; byte: number; top: [number, number][]; looked: Float32Array; windowStart: number }
+  | { kind: 'done' } | { kind: 'failed' };
+
+declare const __MODEL__: ModelFile & { weights_bytes: number };
+const tell = (m: Tell): void => postMessage(m);
+const pause = (): Promise<void> => new Promise((done) => setTimeout(done));
+let engine: Engine | undefined;
+let run = 0;
+
+async function load(): Promise<Engine> {
+  const reply = await fetch('/model/weights.bin');
+  if (!reply.ok || !reply.body) throw new Error(`weights: ${reply.status}`);
+  const data = new Uint8Array(__MODEL__.weights_bytes);
+  let got = 0;
+  for (const reader = reply.body.getReader(); ; ) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    data.set(value, got); // throws if the file is longer than it should be
+    tell({ kind: 'loading', share: (got += value.length) / data.length });
+  }
+  if (got !== data.length) throw new Error('the weights stopped short');
+  return new Engine(__MODEL__, widen(data.buffer));
+}
+
+onmessage = async ({ data }: MessageEvent<Ask>) => {
+  const mine = ++run; // a newer message, stop included, ends the older run
+  if (data.kind === 'stop') return;
+  try {
+    engine ??= await load();
+    let n = 0;
+    for (const { byte, top, looked, windowStart } of write(engine, data.prompt, data.count, data.heat, Math.random)) {
+      if (mine !== run) return;
+      tell({ kind: 'step', byte, top, looked, windowStart });
+      if (++n % 3 === 0) await pause();
+    }
+    if (mine === run) tell({ kind: 'done' });
+  } catch (error) {
+    console.error(error);
+    if (mine === run) tell({ kind: 'failed' });
+  }
+};

@@ -5,14 +5,14 @@ Morrowglass is a small language-model laboratory that runs on a laptop. It has a
 **This is the source-of-truth features list.** Every PR that adds, changes, removes or switches off something a person can see or use updates this file in the same PR (see "Keeping this file true").
 
 - **Repo:** AlexRosen23/morrowglass-model-foundry (public)
-- **Status:** Working. All 14 research experiments and all 4 serving/eval studies have run and are analysed. Nothing is deployed; everything runs on 127.0.0.1. · **Version:** none tagged · **`main`:** `7ee1999` (2026-12-25)
-- **Last updated:** 2026-12-26 (counts, CI steps and change log re-checked against main); first written 2026-11-15 from the code, README, docs and tests.
+- **Status:** Working. All 14 research experiments and all 4 serving/eval studies have run and are analysed. The public page is at https://morrowglass.alextrosen.dev; the API and workbench run on 127.0.0.1 only. · **Version:** none tagged · **`main`:** `7ee1999` (2026-12-25)
+- **Last updated:** 2026-12-27 (public page added); 2026-12-26 (counts, CI steps and change log re-checked against main); first written 2026-11-15 from the code, README, docs and tests.
 
 **Status words** (a feature with no status word is live):
 
 | Word | Means |
 | --- | --- |
-| *Live* | on `main` and working (everything runs locally; there is no deployment) |
+| *Live* | on `main` and working (locally, apart from the public page) |
 | *Off by default* | built, behind a flag or an approval gate |
 | *Waiting on owner* | built, blocked on an owner action |
 | *Planned* | in the README's "next steps", not built |
@@ -79,7 +79,9 @@ Morrowglass is a small language-model laboratory that runs on a laptop. It has a
 | `make demo` | Builds the UI, then serves the API on 5100 and the workbench on 5101 (`scripts/demo.sh`) |
 | `make api` / `make web` | The API alone, or the Vite dev server alone |
 | `make test` / `make test-fast` | Full pytest suite (writes `reports/test_summary.json`) / model, data and metric tests only |
-| `make lint` / `make typecheck` / `make web-check` | ruff / mypy / TypeScript typecheck plus production build |
+| `make lint` / `make typecheck` / `make web-check` | ruff / mypy / TypeScript typecheck plus production build, and the public page's engine against PyTorch |
+| `make site-model` | float16 weights for the public page; needs the extended run's checkpoint and the processed data |
+| `cd web && npm run site:check` / `site:deploy` | build the public page and dry-run / upload it to Cloudflare |
 | `make ci` | What the GitHub Actions workflow runs, except its file guard (`scripts/check-no-labkit.sh`) |
 | `make standard` | The 8 core standard-profile experiments (about 45 to 60 minutes on Apple silicon, idempotent); the 4 follow-ups are listed in `scripts/run_standard.sh` |
 | `make analyze` / `make report` | Verdicts and plots from saved runs / `docs/RESULTS.md`, HTML report, `resume_evidence/metrics.json` |
@@ -228,6 +230,13 @@ All numbers are bits per byte on held-out plays (lower is better), from `docs/RE
 - The pre-registered `scratch` verdict is **not supported** (intervals overlap). The later paired test gives flagship minus KN-4 of -0.021 bpb with an interval of [-0.031, -0.011]. The registered verdict stays.
 - Pretrained rows use a different tokenizer and context, and may have seen Shakespeare in pretraining, so the held-out guarantee is weaker.
 
+### Public page (`web/site/`, https://morrowglass.alextrosen.dev)
+
+- **The model writes in the browser**: the extended run (`lm-byte-small-240f8c28-s0`, 1.87M parameters) in plain TypeScript with a KV cache, in a web worker. The visitor gives an opening and picks how daring it should be. Past 256 bytes the window restarts from its newer half, where the Python sampler slides by one byte, so long texts can differ from it.
+- **Letter by letter**: click any letter for the five likeliest choices and shading for the letters it looked at (average over all heads).
+- **Scores, misses and verdict counts** are read from `reports/` at build time. The build stops if the four misses it describes no longer match the records.
+- **Static only**: no server code, cookies or analytics; what a visitor types stays in the page. A Buy link to the separate Transformer Lab Kit.
+
 ## 5. Integrations
 
 - **Project Gutenberg #100**: the only data source (public domain).
@@ -263,6 +272,8 @@ All numbers are bits per byte on held-out plays (lower is better), from `docs/RE
 | `test_inference.py`, `test_kv_cache.py`, `test_paired.py`, `test_seed_followups.py` | 6 each | generation, cache equivalence, paired bits, seed follow-ups |
 | `test_lora.py`, `test_portable_provenance.py` | 3 each | LoRA plumbing on a local random GPT-2, portable records |
 | `test_hub_export.py`, `test_report_without_weights.py`, `test_synthetic_learning.py` | 2 each | Hub round trip, fresh-clone report, copy-rule control |
+| `test_browser_export.py` | 3 | float16 export for the public page, and the small committed model behind its browser tests |
+| `web/site/tests/engine.test.ts` (Node) | 5 | the browser engine against PyTorch's answers; the check on the published weights is skipped where they are absent, as in CI |
 | `test_quant.py` | 1 | int8 |
 | `test_regressions.py` | 14 | one test per fixed bug (#21) |
 | `test_gitleaks_allowlist.py` | 1 | the digest allowlist does not hide other secrets |
@@ -288,7 +299,7 @@ All numbers are bits per byte on held-out plays (lower is better), from `docs/RE
 - **Checkpoint selection** uses a 64-window validation subset, which is mildly optimistic when the best step is not the last.
 - **Interval width**: per-run intervals treat neighbouring windows as independent; 8 KiB blocks give intervals about twice as wide.
 - **Timings** were taken on a shared, busy machine; treat them as indicative.
-- **Weights stay local**: a fresh clone needs `make reproduce-scratch` for Generate, Attention and `/v1`.
+- **Weights are not in git**: a fresh clone needs `make reproduce-scratch` for Generate, Attention and `/v1`.
 - **CUDA and multi-GPU**: *(Not built)*; the target is Apple silicon.
 - **Hub publishing**: *(Waiting on owner)*; nothing has been uploaded.
 - **Planned next steps** (README): seeds for tokenization and capacity arms; RoPE or ALiBi for the scratchpad track and a sliding KV cache; a LoRA rank sweep and full fine-tuning; continuous batching and request tracing for `/v1`.
@@ -297,6 +308,7 @@ All numbers are bits per byte on held-out plays (lower is better), from `docs/RE
 
 | Date | PR | Change |
 | --- | --- | --- |
+| 2026-12-27 | #26 | Public page: the extended run's model writing in the visitor's browser |
 | 2026-12-26 | #24 | Vite 7.3.8 (dev-server advisory) |
 | 2026-12-25 | #23 | CI file guard (`scripts/check-no-labkit.sh`) |
 | 2026-12-25 | #22 | Gitleaks digest allowlist anchored to whole lines, with a test |

@@ -7,7 +7,11 @@
     "dev": "vite --port 5101 --strictPort",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview --port 5101 --strictPort",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "site:test": "node --test site/tests/*.test.ts && tsc -p site",
+    "build:site": "vite build --config site/vite.config.ts",
+    "site:check": "npm run build:site && node site/cloudflare-output.mjs && npx --yes cf@0.15.0 deploy --prebuilt --mode production --dry-run",
+    "site:deploy": "npm run build:site && node site/cloudflare-output.mjs && npx --yes cf@0.15.0 deploy --prebuilt --mode production"
   },
   "dependencies": {
     "react": "19.2.0",

@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Morrowglass: a tiny language model that only knows Shakespeare</title>
+<meta name="description" content="Give it an opening line and a small language model, trained from scratch on Shakespeare, writes the rest in your browser. Click any letter to see its other guesses.">
+<link rel="canonical" href="__ORIGIN__/">
+<meta property="og:url" content="__ORIGIN__/">
+<meta property="og:title" content="A tiny language model that only knows Shakespeare">
+<meta property="og:description" content="Give it an opening line. It writes the rest in your browser, one letter at a time.">
+<!--SHARE-->
+<link rel="stylesheet" href="../site.css">
+</head>
+<body>
+<!--HEADER-->
+<main id="main">
+  <section class="hero">
+    <h1>This model has only ever read Shakespeare.</h1>
+    <p class="lead">Give it an opening and it writes the rest, one letter at a time, on your own device. It learned to spell, name characters and set out a scene in about 15 minutes of training on one Mac. It never learned to make sense.</p>
+  </section>
+
+  <section class="sheet" aria-label="Write with the model">
+    <form id="desk" hidden>
+      <div class="controls">
+        <label>Your opening<textarea id="opening" maxlength="200" spellcheck="false">HAMLET.
+</textarea></label>
+        <div>
+          <label for="heat">How daring</label>
+          <input id="heat" type="range" min="0.2" max="1.4" step="0.1" value="0.7">
+          <div class="ends"><span>Safe, repeats itself</span><span>Wild, misspells</span></div>
+        </div>
+      </div>
+      <div class="row top">
+        <button id="go" class="go" type="submit">Write</button>
+        <button id="stop" type="button" hidden>Stop</button>
+        <button type="button" data-opening="O Romeo, ">O Romeo,</button>
+        <button type="button" data-opening="Enter the KING and his ">Enter the KING and his</button>
+        <button type="button" data-opening="ACT IV&#10;&#10;SCENE I. ">ACT IV, SCENE I</button>
+        <p id="status" role="status">The first go fetches the model, __SIZE__.</p>
+      </div>
+    </form>
+    <noscript><p>The model runs in your browser and needs JavaScript. Here is something it wrote earlier.</p></noscript>
+    <div class="result">
+      <div>
+        <div id="example"><h3>Something it wrote earlier</h3><pre><!--EXAMPLE--></pre></div>
+        <div id="script"></div>
+      </div>
+      <div id="look" hidden>
+        <h3 id="chosen"></h3>
+        <ol id="guesses" class="guesses" aria-label="Its five likeliest letters"></ol>
+        <div class="row"><button id="before" type="button">Letter before</button><button id="after" type="button">Letter after</button></div>
+        <p class="small">These were its five likeliest letters. The darker the shading in the text, the more it looked at that letter to decide.</p>
+      </div>
+    </div>
+  </section>
+
+  <section aria-labelledby="scores">
+    <h2 id="scores">Is it better than counting?</h2>
+    <p>You can fake a lot of Shakespeare by counting which letters usually follow which. So the model had to beat a good counting program on three plays neither had seen.</p>
+    <!--SCORES-->
+    <p>The score is how many yes-or-no answers it takes, on average, to pin down the next letter. Lower is better. On three more plays, kept locked away until the models were chosen, this one scored __TEST_MODEL__ and counting scored __TEST_COUNTING__.</p>
+  </section>
+
+  <section aria-labelledby="misses">
+    <h2 id="misses">Four predictions that were wrong</h2>
+    <p>Each of the __TRIED__ experiments had its pass mark written down before it ran. __HELD__ passed. These four didn&rsquo;t.</p>
+    <div class="misses">
+      <div><h3>The first full run would clearly beat counting</h3><p>Its lead was too small to call. Four times the training, which made the model on this page, settled it.</p></div>
+      <div><h3>A model that can peek ahead would cheat at once</h3><p>After 400 steps it hadn&rsquo;t found the trick. Given 2,000, it had, and its training score looked almost perfect.</p></div>
+      <div><h3>It could learn to add up a row of digits</h3><p>It only ever guessed. A version that was shown the running total at each step learned it.</p></div>
+      <div><h3>Easing the learning rate in and out would help</h3><p>In short runs, leaving it constant did just as well.</p></div>
+    </div>
+    <p class="row top"><a href="https://github.com/AlexRosen23/morrowglass-model-foundry/blob/main/docs/RESULTS.md">All __TRIED__ results</a> <a href="https://github.com/AlexRosen23/morrowglass-model-foundry">The code</a></p>
+  </section>
+
+  <section class="sheet" aria-labelledby="kit">
+    <h2 id="kit">Build one yourself</h2>
+    <p>The Transformer Lab Kit takes you from an empty file to a small Shakespeare model like this one, in plain PyTorch. There are 8 steps with 43 graded tests, and the full solution if you get stuck. It takes about 8 to 10 hours and trains on an ordinary computer, with no graphics card.</p>
+    <p class="row"><a class="btn" href="https://payhip.com/b/vlO8D">Buy the kit, $39</a> <a href="https://transformer-labkit.alextrosen.dev/">See what is in it</a></p>
+    <p class="small">One payment, for one developer. You need Python 3.10 or later.</p>
+  </section>
+</main>
+<!--FOOTER-->
+<script type="module" src="../client/home.ts"></script>
+</body>
+</html>

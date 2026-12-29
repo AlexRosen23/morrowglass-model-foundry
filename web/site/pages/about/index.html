@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>About, privacy and terms: Morrowglass</title>
-<meta name="description" content="How the Morrowglass model was made, what happens to what you type, and the terms.">
+<title>How the Shakespeare language model works: Morrowglass</title>
+<meta name="description" content="How a small language model writes one letter at a time, how the Morrowglass model was trained on Shakespeare, what happens to what you type, and the terms.">
 <link rel="canonical" href="__ORIGIN__/about/">
 <meta property="og:url" content="__ORIGIN__/about/">
 <meta property="og:title" content="About Morrowglass">
@@ -17,6 +17,8 @@
 <main id="main" class="text">
   <h1>About, privacy and terms</h1>
   <p>Morrowglass is a small language-model lab made by <a href="https://alextrosen.dev/">Alex T. Rosen</a>. Effective December 27, 2026.</p>
+  <h2>How does a language model write text?</h2>
+  <p>It reads what is there so far and gives every possible next letter a chance. One letter is picked, added to the text, and it reads again. The &ldquo;How daring&rdquo; slider on the <a href="/">writing page</a> changes how often it picks an unlikely letter. Click a letter it wrote to see its five likeliest guesses.</p>
   <h2>The model</h2>
   <ul>
     <li>It is a Transformer with __PARAMS__ adjustable numbers, written from scratch. It sees up to 256 letters at a time.</li>
